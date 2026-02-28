@@ -1,0 +1,346 @@
+BakeryItem.cs
+csharp
+using System;
+
+namespace BelleCroissantLyonnais
+{
+    public class BakeryItem
+    {
+        public string Name { get; set; }
+        public decimal Price { get; set; }
+        public int Quantity { get; set; }
+        public DateTime ExpirationDate { get; set; }
+
+        public bool IsExpired()
+        {
+            return DateTime.Now > ExpirationDate;
+        }
+    }
+}
+
+----------------------------------------------
+Form 1 – Product Listing (ProductListForm.cs)
+csharp
+using System;
+using System.Data;
+using System.Data.SqlClient;
+using System.Windows.Forms;
+
+namespace BelleCroissantLyonnais
+{
+    public partial class ProductListForm : Form
+    {
+        private string connectionString = "Server=YOUR_SERVER;Database=BelleCroissantLyonnais;User Id=YOUR_USER;Password=YOUR_PASS;";
+
+        public ProductListForm()
+        {
+            InitializeComponent();
+            LoadProducts();
+        }
+
+        private void LoadProducts(string filter = "")
+        {
+            using (SqlConnection conn = new SqlConnection(connectionString))
+            {
+                string query = "SELECT * FROM Products";
+                if (!string.IsNullOrEmpty(filter))
+                {
+                    query += " WHERE ProductName LIKE @filter OR Category LIKE @filter";
+                }
+
+                SqlDataAdapter da = new SqlDataAdapter(query, conn);
+                if (!string.IsNullOrEmpty(filter))
+                    da.SelectCommand.Parameters.AddWithValue("@filter", "%" + filter + "%");
+
+                DataTable dt = new DataTable();
+                da.Fill(dt);
+                dataGridView1.DataSource = dt;
+            }
+        }
+
+        private void btnSearch_Click(object sender, EventArgs e)
+        {
+            LoadProducts(txtSearch.Text);
+        }
+
+        private void btnAdd_Click(object sender, EventArgs e)
+        {
+            AddEditProductForm form = new AddEditProductForm();
+            form.ShowDialog();
+            LoadProducts();
+        }
+
+        private void btnEdit_Click(object sender, EventArgs e)
+        {
+            if (dataGridView1.SelectedRows.Count > 0)
+            {
+                int productId = Convert.ToInt32(dataGridView1.SelectedRows[0].Cells["ProductID"].Value);
+                AddEditProductForm form = new AddEditProductForm(productId);
+                form.ShowDialog();
+                LoadProducts();
+            }
+        }
+
+        private void btnDelete_Click(object sender, EventArgs e)
+        {
+            if (dataGridView1.SelectedRows.Count > 0)
+            {
+                int productId = Convert.ToInt32(dataGridView1.SelectedRows[0].Cells["ProductID"].Value);
+                DialogResult dr = MessageBox.Show("Are you sure?", "Confirm Delete", MessageBoxButtons.YesNo);
+                if (dr == DialogResult.Yes)
+                {
+                    using (SqlConnection conn = new SqlConnection(connectionString))
+                    {
+                        SqlCommand cmd = new SqlCommand("DELETE FROM Products WHERE ProductID=@id", conn);
+                        cmd.Parameters.AddWithValue("@id", productId);
+                        conn.Open();
+                        cmd.ExecuteNonQuery();
+                    }
+                    LoadProducts();
+                }
+            }
+        }
+    }
+}
+
+=========================================
+Form 2 – Add/Edit Product (AddEditProductForm.cs)
+csharp
+using System;
+using System.Data.SqlClient;
+using System.Windows.Forms;
+
+namespace BelleCroissantLyonnais
+{
+    public partial class AddEditProductForm : Form
+    {
+        private string connectionString = "Server=YOUR_SERVER;Database=BelleCroissantLyonnais;User Id=YOUR_USER;Password=YOUR_PASS;";
+        private int? productId;
+
+        public AddEditProductForm(int? id = null)
+        {
+            InitializeComponent();
+            productId = id;
+            if (id.HasValue) LoadProduct(id.Value);
+        }
+
+        private void LoadProduct(int id)
+        {
+            using (SqlConnection conn = new SqlConnection(connectionString))
+            {
+                SqlCommand cmd = new SqlCommand("SELECT * FROM Products WHERE ProductID=@id", conn);
+                cmd.Parameters.AddWithValue("@id", id);
+                conn.Open();
+                SqlDataReader reader = cmd.ExecuteReader();
+                if (reader.Read())
+                {
+                    txtName.Text = reader["ProductName"].ToString();
+                    cmbCategory.Text = reader["Category"].ToString();
+                    numPrice.Value = Convert.ToDecimal(reader["Price"]);
+                    numCost.Value = Convert.ToDecimal(reader["Cost"]);
+                    txtDescription.Text = reader["Description"].ToString();
+                    chkSeasonal.Checked = Convert.ToBoolean(reader["Seasonal"]);
+                    chkActive.Checked = Convert.ToBoolean(reader["Active"]);
+                    dtIntroduced.Value = Convert.ToDateTime(reader["IntroducedDate"]);
+                }
+            }
+        }
+
+        private void btnSave_Click(object sender, EventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(txtName.Text) || numPrice.Value <= 0 || numCost.Value <= 0 || numCost.Value >= numPrice.Value)
+            {
+                MessageBox.Show("Validation failed.");
+                return;
+            }
+
+            using (SqlConnection conn = new SqlConnection(connectionString))
+            {
+                string query;
+                if (productId.HasValue)
+                {
+                    query = @"UPDATE Products SET ProductName=@name, Category=@cat, Price=@price, Cost=@cost, 
+                              Description=@desc, Seasonal=@seasonal, Active=@active, IntroducedDate=@date WHERE ProductID=@id";
+                }
+                else
+                {
+                    query = @"INSERT INTO Products(ProductName, Category, Price, Cost, Description, Seasonal, Active, IntroducedDate) 
+                              VALUES(@name,@cat,@price,@cost,@desc,@seasonal,@active,@date)";
+                }
+
+                SqlCommand cmd = new SqlCommand(query, conn);
+                cmd.Parameters.AddWithValue("@name", txtName.Text);
+                cmd.Parameters.AddWithValue("@cat", cmbCategory.Text);
+                cmd.Parameters.AddWithValue("@price", numPrice.Value);
+                cmd.Parameters.AddWithValue("@cost", numCost.Value);
+                cmd.Parameters.AddWithValue("@desc", txtDescription.Text);
+                cmd.Parameters.AddWithValue("@seasonal", chkSeasonal.Checked);
+                cmd.Parameters.AddWithValue("@active", chkActive.Checked);
+                cmd.Parameters.AddWithValue("@date", dtIntroduced.Value);
+
+                if (productId.HasValue) cmd.Parameters.AddWithValue("@id", productId.Value);
+
+                conn.Open();
+                cmd.ExecuteNonQuery();
+            }
+            this.Close();
+        }
+    }
+}
+----------------------------------------------------
+Form 3 – Order Listing (OrderListForm.cs)
+csharp
+using System;
+using System.Data;
+using System.Data.SqlClient;
+using System.Windows.Forms;
+
+namespace BelleCroissantLyonnais
+{
+    public partial class OrderListForm : Form
+    {
+        private string connectionString = "Server=YOUR_SERVER;Database=BelleCroissantLyonnais;User Id=YOUR_USER;Password=YOUR_PASS;";
+
+        public OrderListForm()
+        {
+            InitializeComponent();
+            LoadOrders();
+        }
+
+        private void LoadOrders(string filter = "")
+        {
+            using (SqlConnection conn = new SqlConnection(connectionString))
+            {
+                string query = @"SELECT o.OrderID, c.CustomerName, o.OrderDate, o.TotalAmount, o.Status 
+                                 FROM Orders o JOIN Customers c ON o.CustomerID=c.CustomerID";
+                if (!string.IsNullOrEmpty(filter))
+                {
+                    query += " WHERE o.OrderID LIKE @filter OR c.CustomerName LIKE @filter OR o.OrderDate LIKE @filter";
+                }
+
+                SqlDataAdapter da = new SqlDataAdapter(query, conn);
+                if (!string.IsNullOrEmpty(filter))
+                    da.SelectCommand.Parameters.AddWithValue("@filter", "%" + filter + "%");
+
+                DataTable dt = new DataTable();
+                da.Fill(dt);
+                dataGridView1.DataSource = dt;
+            }
+        }
+
+        private void btnSearch_Click(object sender, EventArgs e)
+        {
+            LoadOrders(txtSearch.Text);
+        }
+
+        private void btnViewDetails_Click(object sender, EventArgs e)
+        {
+            if (dataGridView1.SelectedRows.Count > 0)
+            {
+                int orderId = Convert.ToInt32(dataGridView1.SelectedRows[0].Cells["OrderID"].Value);
+                OrderDetailForm form = new OrderDetailForm(orderId);
+                form.ShowDialog();
+            }
+        }
+    }
+}
+
+
+-------------------------------------------------------------------------
+Form 4 – Order Details (OrderDetailForm.cs)
+csharp
+using System;
+using System.Data;
+using System.Data.SqlClient;
+using System.Windows.Forms;
+
+namespace BelleCroissantLyonnais
+{
+    public partial class OrderDetailForm : Form
+    {
+        private string connectionString = "Server=YOUR_SERVER;Database=BelleCroissantLyonnais;User Id=YOUR_USER;Password=YOUR_PASS;";
+        private int orderId;
+
+        public OrderDetailForm(int id)
+        {
+            InitializeComponent();
+            orderId = id;
+            LoadOrderDetails();
+            LoadOrderItems();
+        }
+
+        private void LoadOrderDetails()
+        {
+            using (SqlConnection conn = new SqlConnection(connectionString))
+            {
+                SqlCommand cmd = new SqlCommand(@"SELECT o.OrderID, c.CustomerName, o.OrderDate, o.TotalAmount, o.Status 
+                                                  FROM Orders o JOIN Customers c ON o.CustomerID=c.CustomerID
+                                                  WHERE o.OrderID=@id", conn);
+                cmd.Parameters.AddWithValue("@id", orderId);
+                conn.Open();
+                SqlDataReader reader = cmd.ExecuteReader();
+                if (reader.Read())
+                {
+                    lblOrderID.Text = reader["OrderID"].ToString();
+                    lblCustomerName.Text = reader["CustomerName"].ToString();
+                    lblOrderDate.Text = Convert.ToDateTime(reader["OrderDate"]).ToString("g");
+                    lblTotalAmount.Text = reader["TotalAmount"].ToString();
+                    cmbStatus.Text = reader["Status"].ToString();
+                }
+            }
+        }
+
+        private void LoadOrderItems()
+        {
+            using (SqlConnection conn = new SqlConnection(connectionString))
+            {
+                SqlDataAdapter da = new SqlDataAdapter(@"SELECT p.ProductName, oi.Quantity, oi.Price 
+                                                         FROM OrderItems oi 
+                                                         JOIN Products p ON oi.ProductID=p.ProductID
+                                                         WHERE oi.OrderID=@id", conn);
+                da.SelectCommand.Parameters.AddWithValue("@id", orderId);
+                DataTable dt = new DataTable();
+                da.Fill(dt);
+                dataGridViewItems.DataSource = dt;
+            }
+        }
+
+        private void btnUpdateStatus_Click(object sender, EventArgs e)
+        {
+            using (SqlConnection conn = new SqlConnection(connectionString))
+            {
+                SqlCommand cmd = new SqlCommand("UPDATE Orders SET Status=@status WHERE OrderID=@id", conn);
+                cmd.Parameters.AddWithValue("@status", cmbStatus.Text);
+                cmd.Parameters.AddWithValue("@id", orderId);
+                conn.Open();
+                cmd.ExecuteNonQuery();
+            }
+            MessageBox.Show("Order status updated successfully.");
+        }
+    }
+}
+
+
+✅ Summary of Forms
+ProductListForm.cs → Shows products, search, sort, add/edit/delete.
+
+AddEditProductForm.cs → Add or edit product with validation.
+
+OrderListForm.cs → Shows orders, search, view details.
+
+OrderDetailForm.cs → Shows order details, items, and allows updating status.
+
+BakeryItem.cs → Supporting class with IsExpired() method.
+
+🛠️ Next Steps
+Replace YOUR_SERVER, YOUR_USER, YOUR_PASS in connection strings with your actual SQL Server credentials.
+
+Add WinForms controls:
+
+ProductListForm: DataGridView, TextBox txtSearch, Button btnSearch, Button btnAdd, Button btnEdit, Button btnDelete.
+
+AddEditProductForm: TextBox txtName, ComboBox cmbCategory, NumericUpDown numPrice, NumericUpDown numCost, TextBox txtDescription, CheckBox chkSeasonal, CheckBox chkActive, DateTimePicker dtIntroduced, Button btnSave, Button btnCancel.
+
+OrderListForm: DataGridView, TextBox txtSearch, Button btnSearch, Button btnViewDetails.
+
+OrderDetailForm: Label lblOrderID, Label lblCustomerName, Label lblOrderDate, Label lblTotalAmount, ComboBox cmbStatus, Button btnUpdateStatus, DataGridView dataGridViewItems.

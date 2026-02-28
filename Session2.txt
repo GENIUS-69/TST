@@ -1,0 +1,64 @@
+Edit
+using System;
+using System.Data.SqlClient;
+using System.Windows.Forms;
+
+namespace StudentApp
+{
+    public partial class Form2 : Form
+    {
+        string connectionString = "Data Source=.;Initial Catalog=YourDB;Integrated Security=True";
+        int studentId;
+
+        public Form2(int id)
+        {
+            InitializeComponent();
+            studentId = id;
+        }
+
+        private void Form2_Load(object sender, EventArgs e)
+        {
+            using (SqlConnection con = new SqlConnection(connectionString))
+            {
+                SqlCommand cmd = new SqlCommand("SELECT * FROM Students WHERE Id=@Id", con);
+                cmd.Parameters.AddWithValue("@Id", studentId);
+                con.Open();
+                SqlDataReader dr = cmd.ExecuteReader();
+                if (dr.Read())
+                {
+                    txtName.Text = dr["Name"].ToString();
+                    string gender = dr["Gender"].ToString();
+                    if (gender == "Male") rbMale.Checked = true;
+                    else rbFemale.Checked = true;
+
+                    txtCitizen.Text = dr["Citizen"].ToString();
+                    string hobbies = dr["Hobbies"].ToString();
+                    chkSports.Checked = hobbies.Contains("Sports");
+                    chkMusic.Checked = hobbies.Contains("Music");
+                }
+            }
+        }
+
+        private void btnUpdate_Click(object sender, EventArgs e)
+        {
+            string gender = rbMale.Checked ? "Male" : "Female";
+            string hobbies = "";
+            if (chkSports.Checked) hobbies += "Sports,";
+            if (chkMusic.Checked) hobbies += "Music,";
+
+            using (SqlConnection con = new SqlConnection(connectionString))
+            {
+                SqlCommand cmd = new SqlCommand("UPDATE Students SET Name=@Name, Gender=@Gender, Hobbies=@Hobbies, Citizen=@Citizen WHERE Id=@Id", con);
+                cmd.Parameters.AddWithValue("@Name", txtName.Text);
+                cmd.Parameters.AddWithValue("@Gender", gender);
+                cmd.Parameters.AddWithValue("@Hobbies", hobbies.TrimEnd(','));
+                cmd.Parameters.AddWithValue("@Citizen", txtCitizen.Text);
+                cmd.Parameters.AddWithValue("@Id", studentId);
+                con.Open();
+                cmd.ExecuteNonQuery();
+            }
+            MessageBox.Show("Updated successfully!");
+            this.Close();
+        }
+    }
+}

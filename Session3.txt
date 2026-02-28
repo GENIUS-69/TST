@@ -1,0 +1,38 @@
+Add
+using System;
+using System.Data.SqlClient;
+using System.Windows.Forms;
+
+namespace StudentApp
+{
+    public partial class Form4 : Form
+    {
+        string connectionString = "Data Source=.;Initial Catalog=YourDB;Integrated Security=True";
+
+        public Form4()
+        {
+            InitializeComponent();
+        }
+
+        private void btnSave_Click(object sender, EventArgs e)
+        {
+            string gender = rbMale.Checked ? "Male" : "Female";
+            string hobbies = "";
+            if (chkSports.Checked) hobbies += "Sports,";
+            if (chkMusic.Checked) hobbies += "Music,";
+
+            using (SqlConnection con = new SqlConnection(connectionString))
+            {
+                SqlCommand cmd = new SqlCommand("INSERT INTO Students (Name, Gender, Hobbies, Citizen) VALUES (@Name, @Gender, @Hobbies, @Citizen)", con);
+                cmd.Parameters.AddWithValue("@Name", txtName.Text);
+                cmd.Parameters.AddWithValue("@Gender", gender);
+                cmd.Parameters.AddWithValue("@Hobbies", hobbies.TrimEnd(','));
+                cmd.Parameters.AddWithValue("@Citizen", txtCitizen.Text);
+                con.Open();
+                cmd.ExecuteNonQuery();
+            }
+            MessageBox.Show("Student added successfully!");
+            this.Close();
+        }
+    }
+}
