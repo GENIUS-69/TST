@@ -1,0 +1,131 @@
+private void LoadRecipes()
+        {
+            using (SqlConnection conn = new SqlConnection(connectionString))
+            {
+                SqlDataAdapter da = new SqlDataAdapter("SELECT RecipeID, Name FROM Recipes", conn);
+                DataTable dt = new DataTable();
+                da.Fill(dt);
+
+                listBoxRecipes.DataSource = dt;
+                listBoxRecipes.DisplayMember = "Name";
+                listBoxRecipes.ValueMember = "RecipeID";
+            }
+        }
+
+private void btnAdd_Click(object sender, EventArgs e)
+        {
+            AddRecipeForm addForm = new AddRecipeForm();
+            addForm.ShowDialog();
+            LoadRecipes(); // Refresh after adding
+        }
+
+private void btnDelete_Click(object sender, EventArgs e)
+        {
+            if (listBoxRecipes.SelectedValue != null)
+            {
+                int recipeId = (int)listBoxRecipes.SelectedValue;
+
+                using (SqlConnection conn = new SqlConnection(connectionString))
+                {
+                    conn.Open();
+                    SqlCommand cmd = new SqlCommand("DELETE FROM Recipes WHERE RecipeID=@id", conn);
+                    cmd.Parameters.AddWithValue("@id", recipeId);
+                    cmd.ExecuteNonQuery();
+                }
+
+                LoadRecipes();
+            }
+        }
+    }
+}
+
+----------------------------------------------------------------------------------------------------------------------------
+
+namespace RecipeManager
+{
+    public partial class AddRecipeForm : Form
+    {
+        private string connectionString = @"Data Source=.\SQLEXPRESS;Initial Catalog=RecipeDB;Integrated Security=True";
+        private List<(string Ingredient, string Quantity)> ingredients = new List<(string, string)>();
+
+        public AddRecipeForm()
+        {
+            InitializeComponent();
+        }
+
+        private void btnAddIngredient_Click(object sender, EventArgs e)
+        {
+            string name = txtIngredient.Text.Trim();
+            string qty = txtQuantity.Text.Trim();
+
+            if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(qty))
+            {
+                ingredients.Add((name, qty));
+                listBoxIngredients.Items.Add($"{name} - {qty}");
+                txtIngredient.Clear();
+                txtQuantity.Clear();
+            }
+        }
+
+        private void btnSave_Click(object sender, EventArgs e)
+        {
+            string recipeName = txtRecipeName.Text.Trim();
+            string description = txtDescription.Text.Trim();
+
+            if (string.IsNullOrEmpty(recipeName)) return;
+
+            int recipeId;
+
+            // Insert recipe
+            using (SqlConnection conn = new SqlConnection(connectionString))
+            {
+                conn.Open();
+                SqlCommand cmd = new SqlCommand(
+                    "INSERT INTO Recipes (Name, Description) OUTPUT INSERTED.RecipeID VALUES (@name, @desc)", conn);
+                cmd.Parameters.AddWithValue("@name", recipeName);
+                cmd.Parameters.AddWithValue("@desc", description);
+                recipeId = (int)cmd.ExecuteScalar();
+            }
+
+            // Insert ingredients + junction records
+            foreach (var ing in ingredients)
+            {
+                int ingId;
+
+                using (SqlConnection conn = new SqlConnection(connectionString))
+                {
+                    conn.Open();
+
+                    // Check if ingredient exists
+                    SqlCommand checkCmd = new SqlCommand("SELECT IngredientID FROM Ingredients WHERE Name=@name", conn);
+                    checkCmd.Parameters.AddWithValue("@name", ing.Ingredient);
+                    object result = checkCmd.ExecuteScalar();
+
+                    if (result != null)
+                    {
+                        ingId = (int)result;
+                    }
+                    else
+                    {
+                        SqlCommand insertCmd = new SqlCommand(
+                            "INSERT INTO Ingredients (Name) OUTPUT INSERTED.IngredientID VALUES (@name)", conn);
+                        insertCmd.Parameters.AddWithValue("@name", ing.Ingredient);
+                        ingId = (int)insertCmd.ExecuteScalar();
+                    }
+
+                    // Insert into RecipeIngredients
+                    SqlCommand linkCmd = new SqlCommand(
+                        "INSERT INTO RecipeIngredients (RecipeID, IngredientID, Quantity) VALUES (@rid, @iid, @qty)", conn);
+                    linkCmd.Parameters.AddWithValue("@rid", recipeId);
+                    linkCmd.Parameters.AddWithValue("@iid", ingId);
+                    linkCmd.Parameters.AddWithValue("@qty", ing.Quantity);
+                    linkCmd.ExecuteNonQuery();
+                }
+            }
+
+            MessageBox.Show("Recipe saved successfully!");
+            this.Close();
+        }
+    }
+}
+
